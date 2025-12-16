@@ -161,7 +161,7 @@ impl RefCursor {
     /// }
     /// # Ok::<(), Error>(())
     /// ```
-    pub fn query(&mut self) -> Result<ResultSet<Row>> {
+    pub fn query(&mut self) -> Result<ResultSet<'_, Row>> {
         Ok(ResultSet::<Row>::new(&mut self.stmt))
     }
 
@@ -192,7 +192,7 @@ impl RefCursor {
     /// }
     /// # Ok::<(), Error>(())
     /// ```
-    pub fn query_as<T>(&mut self) -> Result<ResultSet<T>>
+    pub fn query_as<T>(&mut self) -> Result<ResultSet<'_, T>>
     where
         T: RowValue,
     {

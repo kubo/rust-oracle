@@ -35,7 +35,7 @@ pub struct Scanner<'a> {
 }
 
 impl Scanner<'_> {
-    pub fn new(s: &str) -> Scanner {
+    pub fn new(s: &str) -> Scanner<'_> {
         let mut chars = s.chars();
         let char = chars.next();
         Scanner {

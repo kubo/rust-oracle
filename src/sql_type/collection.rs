@@ -74,7 +74,7 @@ impl<T: FromSql> Iter<'_, T> {
 }
 
 impl<T: FromSql> Iter<'_, T> {
-    pub(crate) fn new(coll: &Collection) -> Iter<T> {
+    pub(crate) fn new(coll: &Collection) -> Iter<'_, T> {
         Iter {
             coll,
             state: State::Begin,
@@ -139,7 +139,7 @@ impl<T: FromSql> Values<'_, T> {
 }
 
 impl<T: FromSql> Values<'_, T> {
-    pub(crate) fn new(coll: &Collection) -> Values<T> {
+    pub(crate) fn new(coll: &Collection) -> Values<'_, T> {
         Values {
             coll,
             state: State::Begin,
@@ -179,7 +179,7 @@ pub struct Indices<'a> {
 }
 
 impl Indices<'_> {
-    pub(crate) fn new(coll: &Collection) -> Indices {
+    pub(crate) fn new(coll: &Collection) -> Indices<'_> {
         Indices {
             coll,
             state: State::Begin,

@@ -168,7 +168,7 @@ impl Collection {
     ///
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn iter<T>(&self) -> Iter<T>
+    pub fn iter<T>(&self) -> Iter<'_, T>
     where
         T: FromSql,
     {
@@ -210,7 +210,7 @@ impl Collection {
     /// # assert!(indices.next_back().is_none());
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn indices(&self) -> Indices {
+    pub fn indices(&self) -> Indices<'_> {
         Indices::new(self)
     }
 
@@ -247,7 +247,7 @@ impl Collection {
     ///
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn values<T>(&self) -> Values<T>
+    pub fn values<T>(&self) -> Values<'_, T>
     where
         T: FromSql,
     {
