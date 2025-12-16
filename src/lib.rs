@@ -79,7 +79,7 @@ pub type Result<T> = result::Result<T, Error>;
 macro_rules! define_dpi_data_with_refcount {
     ($name:ident) => {
         define_dpi_data_with_refcount!(__define_struct__, $name);
-        paste::item! {
+        pastey::item! {
             unsafe impl Send for [<Dpi $name>] {}
             unsafe impl Sync for [<Dpi $name>] {}
         }
@@ -87,13 +87,13 @@ macro_rules! define_dpi_data_with_refcount {
 
     ($name:ident, nosync) => {
         define_dpi_data_with_refcount!(__define_struct__, $name);
-        paste::item! {
+        pastey::item! {
             unsafe impl Send for [<Dpi $name>] {}
         }
     };
 
     (__define_struct__, $name:ident) => {
-        paste::item! {
+        pastey::item! {
             #[derive(Debug)]
             struct [<Dpi $name>] {
                 raw: *mut [<dpi $name>],

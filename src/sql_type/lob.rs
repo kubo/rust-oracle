@@ -628,7 +628,7 @@ impl Nclob {
 
 macro_rules! impl_traits {
     (FromSql $(,$trait:ident)* for $name:ty : $type:ident) => {
-        paste::item! {
+        pastey::item! {
             impl FromSql for $name {
                 fn from_sql(val: &SqlValue) -> Result<Self> {
                     val.[<to_ $name:lower>]()
@@ -639,7 +639,7 @@ macro_rules! impl_traits {
     };
 
     (ToSqlNull $(,$trait:ident)* for $name:ty : $type:ident) => {
-        paste::item! {
+        pastey::item! {
             impl ToSqlNull for $name {
                 fn oratype_for_null(_conn: &Connection) -> Result<OracleType> {
                     Ok(OracleType::[<$name:upper>])
@@ -650,7 +650,7 @@ macro_rules! impl_traits {
     };
 
     (ToSql $(,$trait:ident)* for $name:ty : $type:ident) => {
-        paste::item! {
+        pastey::item! {
             impl ToSql for $name {
                 fn oratype(&self, _conn: &Connection) -> Result<OracleType> {
                     Ok(OracleType::[<$name:upper>])
@@ -665,7 +665,7 @@ macro_rules! impl_traits {
     };
 
     (Read $(,$trait:ident)* for $name:ty : $type:ident) => {
-        paste::item! {
+        pastey::item! {
             impl Read for $name {
                 fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
                     self.lob.[<read_ $type>](buf)
@@ -680,7 +680,7 @@ macro_rules! impl_traits {
     };
 
     (Write $(,$trait:ident)* for $name:ty : $type:ident) => {
-        paste::item! {
+        pastey::item! {
             impl Write for $name {
                 fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
                     self.lob.[<write_ $type>](buf)
