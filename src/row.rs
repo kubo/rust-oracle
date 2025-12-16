@@ -58,7 +58,7 @@ impl Row {
     }
 
     /// Returns column values as a vector of SqlValue
-    pub fn sql_values(&self) -> &[SqlValue] {
+    pub fn sql_values(&self) -> &[SqlValue<'_>] {
         &self.column_values
     }
 

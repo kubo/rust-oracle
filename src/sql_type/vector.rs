@@ -434,7 +434,7 @@ where
 {
     type Error = Error;
 
-    fn try_from(s: VecRef) -> Result<&[T]> {
+    fn try_from(s: VecRef<'_>) -> Result<&[T]> {
         T::vec_ref_to_slice(&s)
     }
 }
@@ -486,7 +486,7 @@ impl Vector {
     }
 
     /// Returns the internal [`VecRef`] data.
-    pub fn as_vec_ref(&self) -> &VecRef {
+    pub fn as_vec_ref(&self) -> &VecRef<'_> {
         &self.vec_ref
     }
 
@@ -537,14 +537,14 @@ impl FromSql for Vector {
 /// This trait is sealed and cannot be implemented for types outside of the `oracle` crate.
 pub trait VectorFormat: private::Sealed + Sized {
     #[doc(hidden)]
-    fn slice_to_vec_ref(s: &[Self]) -> VecRef;
+    fn slice_to_vec_ref(s: &[Self]) -> VecRef<'_>;
     #[doc(hidden)]
     fn vec_ref_to_slice<'a>(s: &VecRef<'a>) -> Result<&'a [Self]>;
 }
 
 /// For the element type of Oracle data type `VECTOR(FLOAT32)`
 impl VectorFormat for f32 {
-    fn slice_to_vec_ref(s: &[Self]) -> VecRef {
+    fn slice_to_vec_ref(s: &[Self]) -> VecRef<'_> {
         VecRef::Float32(s)
     }
     fn vec_ref_to_slice<'a>(s: &VecRef<'a>) -> Result<&'a [Self]> {
@@ -560,7 +560,7 @@ impl VectorFormat for f32 {
 
 /// For the element type of Oracle data type `VECTOR(FLOAT64)`
 impl VectorFormat for f64 {
-    fn slice_to_vec_ref(s: &[Self]) -> VecRef {
+    fn slice_to_vec_ref(s: &[Self]) -> VecRef<'_> {
         VecRef::Float64(s)
     }
     fn vec_ref_to_slice<'a>(s: &VecRef<'a>) -> Result<&'a [Self]> {
@@ -576,7 +576,7 @@ impl VectorFormat for f64 {
 
 /// For the element type of Oracle data type `VECTOR(INT8)`
 impl VectorFormat for i8 {
-    fn slice_to_vec_ref(s: &[Self]) -> VecRef {
+    fn slice_to_vec_ref(s: &[Self]) -> VecRef<'_> {
         VecRef::Int8(s)
     }
     fn vec_ref_to_slice<'a>(s: &VecRef<'a>) -> Result<&'a [Self]> {
@@ -592,7 +592,7 @@ impl VectorFormat for i8 {
 
 /// For the element type of Oracle data type `VECTOR(BINARY)`
 impl VectorFormat for u8 {
-    fn slice_to_vec_ref(s: &[Self]) -> VecRef {
+    fn slice_to_vec_ref(s: &[Self]) -> VecRef<'_> {
         VecRef::Binary(s)
     }
     fn vec_ref_to_slice<'a>(s: &VecRef<'a>) -> Result<&'a [Self]> {

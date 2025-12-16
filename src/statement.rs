@@ -593,7 +593,7 @@ impl Statement {
     /// See [Query Methods][].
     ///
     /// [Query Methods]: https://github.com/kubo/rust-oracle/blob/master/docs/query-methods.md
-    pub fn query(&mut self, params: &[&dyn ToSql]) -> Result<ResultSet<Row>> {
+    pub fn query(&mut self, params: &[&dyn ToSql]) -> Result<ResultSet<'_, Row>> {
         self.exec(params, true, "query")?;
         Ok(ResultSet::<Row>::new(&mut self.stmt))
     }
@@ -603,7 +603,7 @@ impl Statement {
     /// See [Query Methods][].
     ///
     /// [Query Methods]: https://github.com/kubo/rust-oracle/blob/master/docs/query-methods.md
-    pub fn query_named(&mut self, params: &[(&str, &dyn ToSql)]) -> Result<ResultSet<Row>> {
+    pub fn query_named(&mut self, params: &[(&str, &dyn ToSql)]) -> Result<ResultSet<'_, Row>> {
         self.exec_named(params, true, "query_named")?;
         Ok(ResultSet::<Row>::new(&mut self.stmt))
     }
@@ -613,7 +613,7 @@ impl Statement {
     /// See [Query Methods][].
     ///
     /// [Query Methods]: https://github.com/kubo/rust-oracle/blob/master/docs/query-methods.md
-    pub fn query_as<T>(&mut self, params: &[&dyn ToSql]) -> Result<ResultSet<T>>
+    pub fn query_as<T>(&mut self, params: &[&dyn ToSql]) -> Result<ResultSet<'_, T>>
     where
         T: RowValue,
     {
@@ -641,7 +641,7 @@ impl Statement {
     /// See [Query Methods][].
     ///
     /// [Query Methods]: https://github.com/kubo/rust-oracle/blob/master/docs/query-methods.md
-    pub fn query_as_named<T>(&mut self, params: &[(&str, &dyn ToSql)]) -> Result<ResultSet<T>>
+    pub fn query_as_named<T>(&mut self, params: &[(&str, &dyn ToSql)]) -> Result<ResultSet<'_, T>>
     where
         T: RowValue,
     {

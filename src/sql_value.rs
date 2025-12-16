@@ -456,7 +456,7 @@ impl SqlValue<'_> {
     /// This is intended to be used inside of [`FromSql::from_sql()`]
     ///
     /// See [`InnerValue`] documentation.
-    pub fn as_inner_value(&self) -> Result<InnerValue> {
+    pub fn as_inner_value(&self) -> Result<InnerValue<'_>> {
         let data = self.data()?;
         if data.isNull != 0 {
             return Err(Error::null_value());
@@ -528,7 +528,7 @@ impl SqlValue<'_> {
     /// Gets the SQL value as utf8 string. The native_type must be
     /// NativeType::Char or NativeType::Number. Otherwise, this may cause access
     /// violation.
-    fn get_cow_str_unchecked(&self) -> Result<Cow<str>> {
+    fn get_cow_str_unchecked(&self) -> Result<Cow<'_, str>> {
         self.check_not_null()?;
         unsafe {
             let bytes = dpiData_getBytes(self.data()?);
@@ -1483,7 +1483,7 @@ impl SqlValue<'_> {
         }
     }
 
-    pub(crate) fn clone_with_narrow_lifetime(&self) -> Result<SqlValue> {
+    pub(crate) fn clone_with_narrow_lifetime(&self) -> Result<SqlValue<'_>> {
         Ok(SqlValue {
             conn: self.conn.clone(),
             data: DpiData::Data(self.data()?),
