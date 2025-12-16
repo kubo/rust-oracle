@@ -11,6 +11,7 @@ readme = "README.md"
 description = "Oracle binding"
 edition = "2021"
 rust-version = "1.68.0"
+include = ["ChangeLog.md", "/README.md", "Cargo.toml", "src/**/*.rs", "oracle_procmacro/docs/row_value.md"]
 
 [package.metadata.docs.rs]
 features = ["chrono", "aq_unstable"]
