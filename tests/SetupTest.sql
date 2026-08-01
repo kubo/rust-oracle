@@ -26,6 +26,9 @@ set termout on
 
 @&path/sql/SetupTest.sql
 
+-- Allow tests to create files in the directory to read them back via BFILE.
+grant write on directory &dir_name to &main_user;
+
 -- Get compatible initialization parameter
 var compat_ver number
 begin

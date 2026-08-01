@@ -280,7 +280,8 @@ impl SqlValue<'_> {
                     &OracleType::NVarchar2(DPI_MAX_BASIC_BUFFER_SIZE + 1)
                 }
                 OracleType::BLOB => &OracleType::LongRaw,
-                OracleType::BFILE => &OracleType::LongRaw,
+                // Oracle doesn't support fetching BFILE contents as bytes
+                // (ORA-00932). It is fetched as a locator in both modes.
                 _ => oratype,
             },
             LobBindType::Locator => oratype,
@@ -1228,10 +1229,8 @@ impl SqlValue<'_> {
 
     pub(crate) fn to_bfile(&self) -> Result<Bfile> {
         if self.oratype == Some(OracleType::BFILE) {
-            match self.native_type {
-                NativeType::Blob => return Bfile::from_raw(self.ctxt(), self.get_lob_unchecked()?),
-                NativeType::Raw => return self.lob_locator_is_not_set("Bfile"),
-                _ => (),
+            if let NativeType::Blob = self.native_type {
+                return Bfile::from_raw(self.ctxt(), self.get_lob_unchecked()?);
             }
         }
         self.invalid_conversion_to_rust_type("Bfile")
@@ -1434,10 +1433,8 @@ impl SqlValue<'_> {
 
     pub(crate) fn set_bfile(&mut self, val: &Bfile) -> Result<()> {
         if self.oratype == Some(OracleType::BFILE) {
-            match self.native_type {
-                NativeType::Blob => return self.set_lob_unchecked(val.lob.handle),
-                NativeType::Raw => return self.lob_locator_is_not_set("Bfile"),
-                _ => (),
+            if let NativeType::Blob = self.native_type {
+                return self.set_lob_unchecked(val.lob.handle);
             }
         }
         self.invalid_conversion_from_rust_type("Bfile")

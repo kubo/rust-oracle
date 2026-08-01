@@ -393,26 +393,30 @@ pub trait Lob {
 
 /// A reference to Oracle data type `BFILE`
 ///
-/// This struct implements [`Read`], and [`Seek`] to
-/// read and write bytes; and seek to a position in a LOB.
+/// `BFILE` is a data type referring to a file in a directory object on the
+/// database server. The file itself is stored outside of the database and
+/// cannot be modified through this type. [`Read`] and [`Seek`] are
+/// implemented to read bytes from the file; there is no [`Write`]
+/// implementation.
+///
+/// Methods writing data such as [`Lob::truncate`] fail; [`Lob::size`] and
+/// [`Read`] methods fail unless the referenced file exists on the server.
 ///
 /// # Examples
 ///
-/// ```ignore
+/// ```
+/// # use oracle::Error;
 /// # use oracle::test_util;
 /// use oracle::sql_type::Bfile;
 /// # let conn = test_util::connect()?;
-/// conn.execute(
-///     "insert into TestBFILEs values (1, BFILENAME('odpic_dir', 'non-existing-file'))",
-///     &[],
-/// )?;
+/// let bfile = Bfile::new(&conn, "ODPIC_DIR", "non-existing-file")?;
+/// conn.execute("insert into TestBFILEs values (1, :1)", &[&bfile])?;
 ///
-/// let sql = "select BFILECol from TestBFILES where IntCol = 1";
-/// let mut stmt = conn.statement(sql).lob_locator().build()?;
-/// let bfile = stmt.query_row_as::<Bfile>(&[])?;
-/// let bfilename = bfile.directory_and_file_name()?;
-/// assert_eq!(bfilename.0, "odpic_dir");
-/// assert_eq!(bfilename.1, "non-existing-file");
+/// let sql = "select BFILECol from TestBFILEs where IntCol = 1";
+/// let bfile = conn.query_row_as::<Bfile>(sql, &[])?;
+/// let (dir_alias, file_name) = bfile.directory_and_file_name()?;
+/// assert_eq!(dir_alias, "ODPIC_DIR");
+/// assert_eq!(file_name, "non-existing-file");
 /// assert_eq!(bfile.file_exists()?, false);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
@@ -421,7 +425,6 @@ pub struct Bfile {
     pub(crate) lob: LobLocator,
 }
 
-#[allow(dead_code)] // TODO: remove this
 impl Bfile {
     pub(crate) fn from_raw(ctxt: &Context, handle: *mut dpiLob) -> Result<Bfile> {
         Ok(Bfile {
@@ -429,15 +432,45 @@ impl Bfile {
         })
     }
 
-    /// Returns a reference to a new temporary LOB which may subsequently be
-    /// written and bound to a statement.
-    pub fn new(conn: &Connection) -> Result<Bfile> {
-        let mut handle = ptr::null_mut();
+    /// Returns a new `Bfile` referring to the file `file_name` in the
+    /// directory object `directory_alias`, which may subsequently be
+    /// bound to a statement. The referenced file doesn't need to exist
+    /// when this is called.
+    ///
+    /// Note that `directory_alias` is case-sensitive. Unless the directory
+    /// object was created with a quoted identifier, its alias must be
+    /// specified in uppercase.
+    pub fn new<D, F>(conn: &Connection, directory_alias: D, file_name: F) -> Result<Bfile>
+    where
+        D: AsRef<str>,
+        F: AsRef<str>,
+    {
+        // ODPI-C provides no function to create a BFILE locator directly.
+        // (dpiConn_newTempLob accepts temporary LOB types only.) Create a
+        // bind variable of BFILE type and use the locator allocated for
+        // its first element instead.
+        let mut var_handle = ptr::null_mut();
+        let mut data = ptr::null_mut();
         chkerr!(
             conn.ctxt(),
-            dpiConn_newTempLob(conn.handle(), DPI_ORACLE_TYPE_BLOB, &mut handle)
+            dpiConn_newVar(
+                conn.handle(),
+                DPI_ORACLE_TYPE_BFILE,
+                DPI_NATIVE_TYPE_LOB,
+                1,
+                0,
+                0,
+                0,
+                ptr::null_mut(),
+                &mut var_handle,
+                &mut data,
+            )
         );
-        Bfile::from_raw(conn.ctxt(), handle)
+        let bfile = Bfile::from_raw(conn.ctxt(), unsafe { dpiData_getLOB(data) });
+        unsafe { dpiVar_release(var_handle) };
+        let mut bfile = bfile?;
+        bfile.set_directory_and_file_name(directory_alias, file_name)?;
+        Ok(bfile)
     }
 
     /// Closes the LOB.
@@ -805,6 +838,162 @@ mod tests {
             .collect::<Vec<_>>()
             .join("")
     });
+
+    // Creates `file_name` in the server-side directory `dir_alias` so that
+    // the file can be read back via BFILE.
+    fn create_file_in_dir(
+        conn: &crate::Connection,
+        dir_alias: &str,
+        file_name: &str,
+        data: &[u8],
+    ) -> crate::Result<()> {
+        conn.execute(
+            "declare
+               f utl_file.file_type;
+             begin
+               f := utl_file.fopen(:1, :2, 'wb');
+               utl_file.put_raw(f, :3);
+               utl_file.fclose(f);
+             end;",
+            &[&dir_alias, &file_name, &data.to_vec()],
+        )?;
+        Ok(())
+    }
+
+    #[test]
+    fn read_bfile() -> std::result::Result<(), std::boxed::Box<dyn std::error::Error>> {
+        let conn = test_util::connect()?;
+        let dir_alias = test_util::dir_name().to_uppercase();
+        let file_name = "rust-oracle-test-bfile.dat";
+        let data = b"BFILE test data";
+        create_file_in_dir(&conn, &dir_alias, file_name, data)?;
+
+        let mut bfile = Bfile::new(&conn, &dir_alias, file_name)?;
+        assert_eq!(
+            bfile.directory_and_file_name()?,
+            (dir_alias.clone(), file_name.to_string())
+        );
+        assert!(bfile.file_exists()?);
+        assert_eq!(bfile.size()?, data.len() as u64);
+
+        let mut buf = [0u8; 5];
+        bfile.read_exact(&mut buf)?;
+        assert_eq!(&buf, b"BFILE");
+
+        bfile.seek(io::SeekFrom::Start(6))?;
+        let mut buf = Vec::new();
+        bfile.read_to_end(&mut buf)?;
+        assert_eq!(buf, b"test data");
+
+        // open and close the file explicitly
+        bfile.open_resource()?;
+        assert!(bfile.is_resource_open()?);
+        bfile.close_resource()?;
+        assert!(!bfile.is_resource_open()?);
+
+        // BFILE is read-only.
+        bfile.truncate(1).unwrap_err();
+
+        // refer to another file
+        bfile.set_directory_and_file_name(&dir_alias, "non-existing-file")?;
+        assert_eq!(
+            bfile.directory_and_file_name()?,
+            (dir_alias.clone(), "non-existing-file".to_string())
+        );
+        assert!(!bfile.file_exists()?);
+
+        // reads fail while the referenced file doesn't exist
+        bfile.size().unwrap_err();
+        bfile.read(&mut [0u8; 4]).unwrap_err();
+        let mut buf = Vec::new();
+        bfile.read_to_end(&mut buf).unwrap_err();
+        Ok(())
+    }
+
+    #[test]
+    fn read_bfile_in_chunks() -> std::result::Result<(), std::boxed::Box<dyn std::error::Error>> {
+        let conn = test_util::connect()?;
+        let dir_alias = test_util::dir_name().to_uppercase();
+        let file_name = "rust-oracle-test-bfile-chunks.dat";
+        let data = TEST_DATA.as_bytes();
+        create_file_in_dir(&conn, &dir_alias, file_name, data)?;
+
+        let mut bfile = Bfile::new(&conn, &dir_alias, file_name)?;
+        // Keep the file open while reading it in chunks. Otherwise it is
+        // opened and closed for each read.
+        bfile.open_resource()?;
+        let mut content = Vec::new();
+        let mut buf = [0u8; 64];
+        loop {
+            let len = bfile.read(&mut buf)?;
+            if len == 0 {
+                break;
+            }
+            content.extend_from_slice(&buf[..len]);
+        }
+        bfile.close_resource()?;
+        assert_eq!(content, data);
+        Ok(())
+    }
+
+    #[test]
+    fn bfile_null_bind() -> std::result::Result<(), std::boxed::Box<dyn std::error::Error>> {
+        let conn = test_util::connect()?;
+        let dir_alias = test_util::dir_name().to_uppercase();
+        let mut stmt = conn.statement("begin :outval := :inval; end;").build()?;
+
+        // null round trip
+        stmt.bind("outval", &OracleType::BFILE)?;
+        stmt.bind("inval", &None::<Bfile>)?;
+        stmt.execute(&[])?;
+        assert!(stmt.bind_value::<_, Option<Bfile>>("outval")?.is_none());
+
+        // non-null round trip
+        let bfile = Bfile::new(&conn, &dir_alias, "null-bind.dat")?;
+        stmt.bind("inval", &Some(bfile))?;
+        stmt.execute(&[])?;
+        let outval = stmt.bind_value::<_, Option<Bfile>>("outval")?.unwrap();
+        assert_eq!(
+            outval.directory_and_file_name()?,
+            (dir_alias, "null-bind.dat".to_string())
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn query_bfile() -> std::result::Result<(), std::boxed::Box<dyn std::error::Error>> {
+        let conn = test_util::connect()?;
+        let dir_alias = test_util::dir_name().to_uppercase();
+        let file_name = "rust-oracle-test-query-bfile.dat";
+        let data = b"BFILE DATA";
+        create_file_in_dir(&conn, &dir_alias, file_name, data)?;
+
+        let bfile = Bfile::new(&conn, &dir_alias, file_name)?;
+        conn.execute("insert into TestBFILEs values (1, :1)", &[&bfile])?;
+        let sql = "select BFILECol from TestBFILEs where IntCol = 1";
+
+        // Unlike other LOB types, BFILE is fetched as a locator
+        // even without `StatementBuilder.lob_locator()`.
+        let mut bfile = conn.query_row_as::<Bfile>(sql, &[])?;
+        assert_eq!(
+            bfile.directory_and_file_name()?,
+            (dir_alias.clone(), file_name.to_string())
+        );
+        let mut buf = Vec::new();
+        bfile.read_to_end(&mut buf)?;
+        assert_eq!(buf, data);
+
+        // fetch with `StatementBuilder.lob_locator()`
+        let mut stmt = conn.statement(sql).lob_locator().build()?;
+        let mut bfile = stmt.query_row_as::<Bfile>(&[])?;
+        let mut buf = Vec::new();
+        bfile.read_to_end(&mut buf)?;
+        assert_eq!(buf, data);
+
+        // fetch the file contents as binary
+        assert_eq!(conn.query_row_as::<Vec<u8>>(sql, &[])?, data);
+        Ok(())
+    }
 
     #[test]
     fn read_write_blob() -> std::result::Result<(), std::boxed::Box<dyn std::error::Error>> {

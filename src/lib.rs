@@ -330,6 +330,10 @@ pub mod test_util {
         env_var_or("ODPIC_TEST_CONNECT_STRING", "localhost/orclpdb")
     }
 
+    pub fn dir_name() -> String {
+        env_var_or("ODPIC_TEST_DIR_NAME", "odpic_dir")
+    }
+
     pub fn connect() -> Result<Connection> {
         Connection::connect(main_user(), main_password(), connect_string())
     }

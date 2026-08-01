@@ -24,6 +24,10 @@ New features:
   * Add [`Vector`] struct to get rust values from Oracle VECTOR data type
   * Add [`VectorFormat`] trait type
   * impl `FromSql` for `Vec<f32>`, `Vec<f64>`, `Vec<i8>` and `Vec<u8>` to get values from Oracle VECTOR data type
+* Support BFILE data type
+  * Make [`Bfile`] struct public, which refers to a file in a directory object on the database server
+  * `Bfile::new()` creates a locator to be bound to a statement without a database round trip
+  * BFILE columns are fetched as locators even without `StatementBuilder.lob_locator()` because Oracle doesn't support fetching BFILE contents directly as bytes. Fetching such columns as `Vec<u8>` reads the contents of the referenced file via the locator instead.
 
 ## 0.6.3 (2025-01-02)
 
@@ -499,6 +503,7 @@ Incompatible changes:
 [`pool`]: https://www.jiubao.org/rust-oracle/oracle/pool/index.html
 [`Batch`]: https://www.jiubao.org/rust-oracle/oracle/struct.Batch.html
 [`Batch::close()`]: https://www.jiubao.org/rust-oracle/oracle/struct.Batch.html#method.close
+[`Bfile`]: https://www.jiubao.org/rust-oracle/oracle/sql_type/struct.Bfile.html
 [`Collection`]: https://www.jiubao.org/rust-oracle/oracle/sql_type/struct.Collection.html
 [`Collection::indices()`]: https://www.jiubao.org/rust-oracle/oracle/sql_type/struct.Collection.html#method.indices
 [`Collection::iter()`]: https://www.jiubao.org/rust-oracle/oracle/sql_type/struct.Collection.html#method.iter

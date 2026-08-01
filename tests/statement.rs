@@ -15,7 +15,7 @@
 
 mod common;
 
-use oracle::sql_type::{IntervalDS, Timestamp};
+use oracle::sql_type::{Bfile, IntervalDS, Timestamp};
 use oracle::{Result, StatementType};
 use std::{thread, time};
 
@@ -371,12 +371,16 @@ fn insert_and_fetch() -> Result<()> {
     assert_eq!(row.0, 100);
     assert_eq!(row.1, raw_data);
 
-    // conn.execute("insert into TestBFILEs values (:1, :2)",
-    //              &[&100, ...])?;
-    // let row = conn.query_row_as::<(i32, ...)>
-    //     ("select * from TestBFILEs where IntCol = :1", &[&100])?;
-    // assert_eq!(row.0, 100);
-    // assert_eq!(row.1, ...);
+    let dir_alias = common::dir_name().to_uppercase();
+    let bfile = Bfile::new(&conn, &dir_alias, "insert_and_fetch.dat")?;
+    conn.execute("insert into TestBFILEs values (:1, :2)", &[&100, &bfile])?;
+    let row =
+        conn.query_row_as::<(i32, Bfile)>("select * from TestBFILEs where IntCol = :1", &[&100])?;
+    assert_eq!(row.0, 100);
+    assert_eq!(
+        row.1.directory_and_file_name()?,
+        (dir_alias, "insert_and_fetch.dat".to_string())
+    );
 
     conn.execute("insert into TestLongs values (:1, :2)", &[&100, &char_data])?;
     let row =
