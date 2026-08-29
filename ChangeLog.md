@@ -24,6 +24,9 @@ New features:
   * Add [`Vector`] struct to get rust values from Oracle VECTOR data type
   * Add [`VectorFormat`] trait type
   * impl `FromSql` for `Vec<f32>`, `Vec<f64>`, `Vec<i8>` and `Vec<u8>` to get values from Oracle VECTOR data type
+* Support token based authentication for standalone connections
+  * Add [`AccessToken`] struct holding either an OAuth 2.0 token or an Oracle Cloud Infrastructure IAM token and private key
+  * Add [`Connector::access_token()`]
 
 ## 0.6.3 (2025-01-02)
 
@@ -497,6 +500,7 @@ Incompatible changes:
 [`Error::description`]: https://doc.rust-lang.org/std/error/trait.Error.html#method.description
 [`Error::source`]: https://doc.rust-lang.org/std/error/trait.Error.html#method.source
 [`pool`]: https://www.jiubao.org/rust-oracle/oracle/pool/index.html
+[`AccessToken`]: https://www.jiubao.org/rust-oracle/oracle/struct.AccessToken.html
 [`Batch`]: https://www.jiubao.org/rust-oracle/oracle/struct.Batch.html
 [`Batch::close()`]: https://www.jiubao.org/rust-oracle/oracle/struct.Batch.html#method.close
 [`Collection`]: https://www.jiubao.org/rust-oracle/oracle/sql_type/struct.Collection.html
@@ -531,6 +535,7 @@ Incompatible changes:
 [`Connection::set_call_timeout()`]: https://www.jiubao.org/rust-oracle/oracle/struct.Connection.html#method.set_call_timeout
 [`Connection::tag()`]: https://www.jiubao.org/rust-oracle/oracle/struct.Connection.html#method.tag
 [`Connection::tag_found()`]: https://www.jiubao.org/rust-oracle/oracle/struct.Connection.html#method.tag_found
+[`Connector::access_token()`]: https://www.jiubao.org/rust-oracle/oracle/struct.Connector.html#method.access_token
 [`Connector::stmt_cache_size()`]: https://www.jiubao.org/rust-oracle/oracle/struct.Connector.html#method.stmt_cache_size
 [`ConnParam`]: https://docs.rs/oracle/0.2.*/oracle/enum.ConnParam.html
 [`ConnStatus`]: https://www.jiubao.org/rust-oracle/oracle/enum.ConnStatus.html

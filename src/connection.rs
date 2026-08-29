@@ -169,6 +169,88 @@ pub enum ConnStatus {
     Closed,
 }
 
+/// Authentication token for [token based authentication][]
+///
+/// Both the token and the private key are credentials. They are not included
+/// in the `Debug` output of this type.
+///
+/// # Examples
+///
+/// ```no_run
+/// # use oracle::*;
+/// // OAuth 2.0 token based authentication
+/// let token = "eyJhbGciOi...";
+/// let conn = Connector::new("", "", "//localhost/db")
+///     .access_token(AccessToken::oauth2(token))
+///     .connect()?;
+/// # Ok::<(), Error>(())
+/// ```
+///
+/// [token based authentication]: https://odpi-c.readthedocs.io/en/latest/structs/dpiAccessToken.html
+#[derive(Clone, PartialEq, Eq)]
+pub struct AccessToken {
+    token: String,
+    private_key: Option<String>,
+}
+
+impl AccessToken {
+    /// Creates a token for OAuth 2.0 token based authentication.
+    ///
+    /// This requires Oracle client libraries 19.15 (or later), or 21.7 (or later).
+    pub fn oauth2<T>(token: T) -> AccessToken
+    where
+        T: Into<String>,
+    {
+        AccessToken {
+            token: token.into(),
+            private_key: None,
+        }
+    }
+
+    /// Creates a token for Oracle Cloud Infrastructure IAM token based
+    /// authentication.
+    ///
+    /// This requires Oracle client libraries 19.14 (or later), or 21.5 (or later).
+    pub fn iam<T, K>(token: T, private_key: K) -> AccessToken
+    where
+        T: Into<String>,
+        K: Into<String>,
+    {
+        AccessToken {
+            token: token.into(),
+            private_key: Some(private_key.into()),
+        }
+    }
+
+    // The returned structure points to the token and the private key owned by
+    // `self`, in the same way as `OdpiStr`. It must not outlive `self`.
+    fn to_dpi(&self) -> dpiAccessToken {
+        let token = OdpiStr::new(&self.token);
+        let private_key = match self.private_key {
+            Some(ref private_key) => OdpiStr::new(private_key),
+            None => OdpiStr::new(""),
+        };
+        dpiAccessToken {
+            token: token.ptr,
+            tokenLength: token.len,
+            privateKey: private_key.ptr,
+            privateKeyLength: private_key.len,
+        }
+    }
+}
+
+impl fmt::Debug for AccessToken {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.debug_struct("AccessToken")
+            .field("token", &"<redacted>")
+            .field(
+                "private_key",
+                &self.private_key.as_ref().map(|_| "<redacted>"),
+            )
+            .finish()
+    }
+}
+
 #[derive(Debug, Default, Clone, PartialEq)]
 pub(crate) struct CommonCreateParamsBuilder {
     events: bool,
@@ -233,6 +315,7 @@ pub struct Connector {
     connect_string: String,
     privilege: Option<Privilege>,
     external_auth: bool,
+    access_token: Option<AccessToken>,
     prelim_auth: bool,
     new_password: String,
     purity: Option<Purity>,
@@ -255,6 +338,7 @@ impl Connector {
             connect_string: connect_string.into(),
             privilege: None,
             external_auth: false,
+            access_token: None,
             prelim_auth: false,
             new_password: "".into(),
             purity: None,
@@ -296,6 +380,30 @@ impl Connector {
     /// [OS authentication]: https://www.oracle.com/pls/topic/lookup?ctx=dblatest&id=GUID-37BECE32-58D5-43BF-A098-97936D66968F
     pub fn external_auth(&mut self, b: bool) -> &mut Connector {
         self.external_auth = b;
+        self
+    }
+
+    /// Uses [token based authentication][`AccessToken`] instead of a user name
+    /// and a password.
+    ///
+    /// The user name and the password passed to [`Connector::new`] must be
+    /// empty. There is no need to call [`Connector::external_auth`], which
+    /// token based authentication requires and which this method implies.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use oracle::*;
+    /// let token = "eyJhbGciOi...";
+    /// let private_key = "MIIEvgIBAD...";
+    /// // Oracle Cloud Infrastructure IAM token based authentication
+    /// let conn = Connector::new("", "", "//localhost/db")
+    ///     .access_token(AccessToken::iam(token, private_key))
+    ///     .connect()?;
+    /// # Ok::<(), Error>(())
+    /// ```
+    pub fn access_token(&mut self, token: AccessToken) -> &mut Connector {
+        self.access_token = Some(token);
         self
     }
 
@@ -461,7 +569,13 @@ impl Connector {
     /// Connect an Oracle server using specified parameters
     pub fn connect(&self) -> Result<Connection> {
         let ctxt = Context::new()?;
-        let common_params = self.common_params.build(&ctxt);
+        let mut common_params = self.common_params.build(&ctxt);
+        // `access_token` must live until `connect_internal` returns because
+        // `common_params` points to it.
+        let mut access_token = self.access_token.as_ref().map(AccessToken::to_dpi);
+        if let Some(ref mut access_token) = access_token {
+            common_params.accessToken = access_token;
+        }
         let (conn_params, _app_contexts) = self.to_dpi_conn_create_params(&ctxt);
         Connection::connect_internal(
             ctxt,
@@ -482,7 +596,7 @@ impl Connector {
         if let Some(ref privilege) = self.privilege {
             conn_params.authMode |= privilege.to_dpi();
         }
-        if self.external_auth {
+        if self.external_auth || self.access_token.is_some() {
             conn_params.externalAuth = 1;
         }
         if self.prelim_auth {
@@ -1798,5 +1912,39 @@ impl Drop for Connection {
 impl fmt::Debug for Connection {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         write!(f, "Connection {{ conn: {:?}", self.conn)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn access_token_to_dpi() {
+        let token = AccessToken::oauth2("token");
+        let dpi_token = token.to_dpi();
+        assert_eq!(to_rust_str(dpi_token.token, dpi_token.tokenLength), "token");
+        assert!(dpi_token.privateKey.is_null());
+        assert_eq!(dpi_token.privateKeyLength, 0);
+
+        let token = AccessToken::iam("token", "private key");
+        let dpi_token = token.to_dpi();
+        assert_eq!(to_rust_str(dpi_token.token, dpi_token.tokenLength), "token");
+        assert_eq!(
+            to_rust_str(dpi_token.privateKey, dpi_token.privateKeyLength),
+            "private key"
+        );
+    }
+
+    #[test]
+    fn access_token_is_not_in_debug_output() {
+        let token = AccessToken::iam("secret token", "secret private key");
+        let debug_output = format!("{:?}", token);
+        assert!(!debug_output.contains("secret"), "{}", debug_output);
+
+        let mut connector = Connector::new("", "", "//localhost/db");
+        connector.access_token(token);
+        let debug_output = format!("{:?}", connector);
+        assert!(!debug_output.contains("secret"), "{}", debug_output);
     }
 }
